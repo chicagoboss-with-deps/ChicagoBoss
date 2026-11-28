@@ -31,7 +31,8 @@ start() ->
         end, [], [db_port, db_host, db_username, db_password, db_database, db_ssl, db_configure,
             db_replication_set, db_read_mode, db_write_mode,
             db_write_host, db_write_host_port, db_read_capacity,
-            db_write_capacity, db_model_read_capacity, db_model_write_capacity]),
+            db_write_capacity, db_model_read_capacity, db_model_write_capacity,
+            db_pool_size, db_pool_max_overflow]),
 
     DBAdapter = boss_env:get_env(db_adapter, mock),
     DBShards = boss_env:get_env(db_shards, []),
