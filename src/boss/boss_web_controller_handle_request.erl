@@ -12,6 +12,8 @@
 
 -module(boss_web_controller_handle_request).
 
+-define(MAX_DECODE_ROUNDS, 3).   % percent-decoding of a static path: at most this many rounds (has_dot_segment/1)
+
 -export([handle_request/2]).
 
 -export([process_request/5]).
@@ -82,12 +84,33 @@ handle_result(Bridge, App, StaticPrefix, Url, _IsSpecialFile = false, RouterAdap
 %% Cowboy's router removes dot segments before it matches the static route,
 %% so a path such as /static/../../boss.config misses that route and arrives
 %% here with its dot segments intact. Serving it would read files outside the
-%% static directory, so a ".." segment is refused, also when percent-encoded
-%% ("%2e%2e", "..%2f"). Legitimate static requests never reach this check.
+%% static directory. A path is refused when, raw or after percent-decoding
+%% (repeated, so double encoding such as %252e%252e counts too), it holds a
+%% ".." segment, a NUL, or names an absolute path once the static prefix and
+%% its slash are taken off (/static//etc/passwd: simple_bridge strips one
+%% slash and filename:join/2 would then leave the static root); backslashes
+%% count as separators. Legitimate static requests never reach this check.
 -spec(has_dot_segment(string()) -> boolean()).
 has_dot_segment(Path) ->
-    lists:member("..", string:tokens(Path, "/\\"))
-        orelse lists:member("..", string:tokens(percent_decode(Path), "/\\")).
+    unsafe_static_path(Path, ?MAX_DECODE_ROUNDS).
+
+unsafe_static_path(Path, Rounds) ->
+    unsafe_once(Path) orelse
+        case percent_decode(Path) of
+            Path -> false;                          % nothing (more) to decode
+            _ when Rounds =< 0 -> true;             % encoded deeper than any static file name needs
+            Decoded -> unsafe_static_path(Decoded, Rounds - 1)
+        end.
+
+unsafe_once(Path) ->
+    Slashed = [case C of $\\ -> $/; _ -> C end || C <- Path],
+    lists:member(0, Slashed)
+        orelse lists:member("..", string:tokens(Slashed, "/"))
+        orelse absolute_after_prefix(Slashed).
+
+%% The rest after the static prefix starts with one "/"; what follows must be relative.
+absolute_after_prefix([$/ | Rest]) -> Rest =/= [] andalso filename:pathtype(Rest) =/= relative;
+absolute_after_prefix(_) -> false.
 
 percent_decode([$%, Hi, Lo | Rest]) ->
     case {hex_value(Hi), hex_value(Lo)} of

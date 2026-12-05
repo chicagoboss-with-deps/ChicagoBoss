@@ -56,9 +56,14 @@ has_dot_segment_test() ->
     Refused = ["/../boss.config", "/../../boss.config", "/js/../../boss.config",
                "/./../../boss.config", "/..", "/%2e%2e/boss.config", "/%2E%2e/boss.config",
                "/..%2fboss.config", "/..%2F..%2Fboss.config", "/%2e%2e%2fboss.config",
-               "/.%2e/boss.config", "/..\\boss.config", "/..%5cboss.config"],
+               "/.%2e/boss.config", "/..\\boss.config", "/..%5cboss.config",
+               %% double and triple encoding, backslash forms, absolute paths, NUL
+               "/%252e%252e/boss.config", "/%25252e%25252e/boss.config", "/%252e%252e%252fboss.config",
+               "/..%255cboss.config", "/\\..\\boss.config", "/x\\..\\..\\boss.config",
+               "//etc/passwd", "/%2fetc/passwd", "/%252fetc/passwd", "/\\etc/passwd", "/%5cetc/passwd",
+               "/index.css%00.png", "/%2500"],
     Served  = ["/index.css", "/js/angular-1.2/angular.min.js", "/a..b.css", "/..a/b",
-               "/a/b..", "/%2e/x", "/%2e%2ex", "/x%2", "/x%zz", "/100%25.css", "/%252e%252e/x"],
+               "/a/b..", "/%2e/x", "/%2e%2ex", "/x%2", "/x%zz", "/100%25.css", "/css/a.b.c.css", "/"],
     lists:foreach(fun(P) ->
               ?assertEqual({P, true}, {P, boss_web_controller_handle_request:has_dot_segment(P)})
           end, Refused),
