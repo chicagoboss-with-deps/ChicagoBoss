@@ -14,6 +14,8 @@
 
 -include_lib("eunit/include/eunit.hrl").
 
+-export([status_code/2, data/2]).
+
 
 
 perms([]) -> [[]];
@@ -49,6 +51,31 @@ make_controlle_names_test() ->
 make_etag_test() ->
     Sha1 = boss_web_controller_handle_request:make_etag(boss, "", "empty"),
     ?assertEqual("2jmj7l5rSw0yVb/vlWAYkK/YBwk=", Sha1).
+
+has_dot_segment_test() ->
+    Refused = ["/../boss.config", "/../../boss.config", "/js/../../boss.config",
+               "/./../../boss.config", "/..", "/%2e%2e/boss.config", "/%2E%2e/boss.config",
+               "/..%2fboss.config", "/..%2F..%2Fboss.config", "/%2e%2e%2fboss.config",
+               "/.%2e/boss.config", "/..\\boss.config", "/..%5cboss.config"],
+    Served  = ["/index.css", "/js/angular-1.2/angular.min.js", "/a..b.css", "/..a/b",
+               "/a/b..", "/%2e/x", "/%2e%2ex", "/x%2", "/x%zz", "/100%25.css", "/%252e%252e/x"],
+    lists:foreach(fun(P) ->
+              ?assertEqual({P, true}, {P, boss_web_controller_handle_request:has_dot_segment(P)})
+          end, Refused),
+    lists:foreach(fun(P) ->
+              ?assertEqual({P, false}, {P, boss_web_controller_handle_request:has_dot_segment(P)})
+          end, Served).
+
+%% A minimal response bridge: status_code/2 and data/2 are what the refusal calls.
+status_code(Code, {?MODULE}) -> {?MODULE, Code}.
+data(Data, {?MODULE, Code})  -> {refused, Code, Data}.
+
+static_fallback_refuses_dot_segments_test() ->
+    Bridge = {?MODULE},
+    lists:foreach(fun(Url) ->
+              ?assertEqual({refused, 404, ["Not Found"]},
+                           boss_web_controller_handle_request:handle_result(Bridge, app, "/static", Url, false, router))
+          end, ["/static/../../boss.config", "/static/%2e%2e/%2e%2e/boss.config", "/static/..%2f..%2fboss.config"]).
 
 %% This test should be rewritten
 %% * remove usage of mochicow

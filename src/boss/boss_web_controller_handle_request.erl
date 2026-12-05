@@ -71,10 +71,38 @@ handle_result(Bridge, App, StaticPrefix, Url, _IsSpecialFile = false, RouterAdap
     TestStaticPrefix = string:substr(Url, 1, length(StaticPrefix)),
     case TestStaticPrefix of
     StaticPrefix ->
-        build_static_response(App, StaticPrefix, Url, Bridge);
+        case has_dot_segment(lists:nthtail(length(StaticPrefix), Url)) of
+            true  -> (Bridge:status_code(404)):data(["Not Found"]);
+            false -> build_static_response(App, StaticPrefix, Url, Bridge)
+        end;
     _ ->
         build_dynamic_response(App, Bridge, Url, RouterAdapter)
     end.
+
+%% Cowboy's router removes dot segments before it matches the static route,
+%% so a path such as /static/../../boss.config misses that route and arrives
+%% here with its dot segments intact. Serving it would read files outside the
+%% static directory, so a ".." segment is refused, also when percent-encoded
+%% ("%2e%2e", "..%2f"). Legitimate static requests never reach this check.
+-spec(has_dot_segment(string()) -> boolean()).
+has_dot_segment(Path) ->
+    lists:member("..", string:tokens(Path, "/\\"))
+        orelse lists:member("..", string:tokens(percent_decode(Path), "/\\")).
+
+percent_decode([$%, Hi, Lo | Rest]) ->
+    case {hex_value(Hi), hex_value(Lo)} of
+        {H, L} when is_integer(H), is_integer(L) -> [H * 16 + L | percent_decode(Rest)];
+        _                                        -> [$% | percent_decode([Hi, Lo | Rest])]
+    end;
+percent_decode([C | Rest]) ->
+    [C | percent_decode(Rest)];
+percent_decode([]) ->
+    [].
+
+hex_value(C) when C >= $0, C =< $9 -> C - $0;
+hex_value(C) when C >= $a, C =< $f -> C - $a + 10;
+hex_value(C) when C >= $A, C =< $F -> C - $A + 10;
+hex_value(_)                       -> error.
 
 build_static_response(App, StaticPrefix, Url, Bridge) ->
     [$/ |File]     = lists:nthtail(length(StaticPrefix), Url),
