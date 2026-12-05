@@ -64,6 +64,11 @@ stop_smtp() ->
     end.
 
 init(Config) ->
+    %% Start the applications by a message to ourselves, not by a 0 ms timeout: a timeout is cancelled by ANY message
+    %% that arrives first (a request asking for the application info while boss_web restarts), and the applications are
+    %% then never started ("No application configured at this URL" on every URL until the next restart). Sent first
+    %% thing, it is ahead of nearly every request in the mailbox; a request that still comes first only gets one 404.
+    self() ! start_boss_applications,
     ThisNode                   = erlang:node(),
     Env                        = boss_web_controller_init:init_services(),
     {ok,MasterNode}            = boss_web_controller_init:init_master_node(Env, ThisNode),
@@ -81,14 +86,14 @@ init(Config) ->
                 router_adapter  = RouterAdapter,
                 service_sup_pid = ServicesSupPid,
                 http_pid        = Pid,
-                is_master_node  = (ThisNode =:= MasterNode) }, 0}.
+                is_master_node  = (ThisNode =:= MasterNode) }}.
 
 init_server_config(Config, RouterAdapter) ->
     [{loop, fun(Req) ->
             boss_web_controller_handle_request:handle_request(Req, RouterAdapter)
             end} | Config].
 
-handle_info(timeout, #state{service_sup_pid = ServicesSupPid} = State) ->
+handle_info(start_boss_applications, #state{service_sup_pid = ServicesSupPid} = State) ->
     Applications    = boss_env:get_env(applications, []),
     AppInfoList     = boss_web_controller_util:start_boss_applications(Applications,
                                                                        ServicesSupPid,
