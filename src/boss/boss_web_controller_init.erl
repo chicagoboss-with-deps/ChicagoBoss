@@ -130,7 +130,22 @@ init_services() ->
 
     Env = boss_env:setup_boss_env(),
     _ = lager:info("Starting Boss in ~p mode...", [Env]),
-    boss_model_manager:start(),
+    start_db_pool(),
     init_cache(),
     boss_session:start(),
     Env.
+
+%% The database pool outlives a restart of boss_web: it is started once, not linked to boss_web (a boss_web restart
+%% used to take the pool down and every process using it logged a noproc error, hundreds at a time), and reused when
+%% boss_web starts again. boss_web monitors it (boss_web_controller:init/1): if the pool itself dies, boss_web stops
+%% and its restart starts the pool again, as before.
+start_db_pool() ->
+    case whereis(boss_db_sup) of
+        undefined ->
+            case boss_model_manager:start() of
+                {ok, Pid} when is_pid(Pid) -> unlink(Pid), ok;
+                Other -> Other
+            end;
+        _ ->
+            ok
+    end.

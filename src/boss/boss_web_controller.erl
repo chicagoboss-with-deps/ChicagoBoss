@@ -71,6 +71,10 @@ init(Config) ->
     self() ! start_boss_applications,
     ThisNode                   = erlang:node(),
     Env                        = boss_web_controller_init:init_services(),
+    case whereis(boss_db_sup) of           % the pool is not linked to us any more: stop if it dies (start_db_pool/0)
+        undefined -> ok;
+        DbSup -> erlang:monitor(process, DbSup)
+    end,
     {ok,MasterNode}            = boss_web_controller_init:init_master_node(Env, ThisNode),
 
     boss_web_controller_init:init_mail_service(),
@@ -93,6 +97,8 @@ init_server_config(Config, RouterAdapter) ->
             boss_web_controller_handle_request:handle_request(Req, RouterAdapter)
             end} | Config].
 
+handle_info({'DOWN', _, process, _, Reason}, State) ->
+    {stop, {db_pool_down, Reason}, State};
 handle_info(start_boss_applications, #state{service_sup_pid = ServicesSupPid} = State) ->
     Applications    = boss_env:get_env(applications, []),
     AppInfoList     = boss_web_controller_util:start_boss_applications(Applications,
