@@ -73,7 +73,7 @@ init(Config) ->
     Env                        = boss_web_controller_init:init_services(),
     case whereis(boss_db_sup) of           % the pool is not linked to us any more: stop if it dies (start_db_pool/0)
         undefined -> ok;
-        DbSup -> erlang:monitor(process, DbSup)
+        DbSup -> put(boss_db_pool_monitor, erlang:monitor(process, DbSup))
     end,
     {ok,MasterNode}            = boss_web_controller_init:init_master_node(Env, ThisNode),
 
@@ -97,8 +97,11 @@ init_server_config(Config, RouterAdapter) ->
             boss_web_controller_handle_request:handle_request(Req, RouterAdapter)
             end} | Config].
 
-handle_info({'DOWN', _, process, _, Reason}, State) ->
-    {stop, {db_pool_down, Reason}, State};
+handle_info({'DOWN', Ref, process, _, Reason} = Down, State) ->
+    case get(boss_db_pool_monitor) of
+        Ref -> {stop, {db_pool_down, Reason}, State};   % only our monitor of the pool stops boss_web
+        _ -> _ = lager:warning("boss_web: unexpected ~P", [Down, 5]), {noreply, State}
+    end;
 handle_info(start_boss_applications, #state{service_sup_pid = ServicesSupPid} = State) ->
     Applications    = boss_env:get_env(applications, []),
     AppInfoList     = boss_web_controller_util:start_boss_applications(Applications,
