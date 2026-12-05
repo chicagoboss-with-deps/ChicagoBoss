@@ -99,12 +99,16 @@ action({_, ExportStrings} = Info, RequestContext) ->
     RequestMethod    = proplists:get_value(method, RequestContext),
     Tokens        = proplists:get_value(tokens, RequestContext),
     AuthInfo        = proplists:get_value('_before', RequestContext, RequestContext),
-    ActionAtom          = list_to_atom(Action),
 
+    %% The action name comes from the URL. Its atom is made only when the controller exports a function of that
+    %% name (then the atom exists already: list_to_existing_atom/1); an unknown name never creates an atom, which
+    %% anyone could otherwise use to fill the atom table and stop the node.
     case proplists:get_value(Action, ExportStrings) of
         3 ->
+            ActionAtom = list_to_existing_atom(Action),
             ControllerInstance:ActionAtom(RequestMethod, Tokens);
         4 ->
+            ActionAtom = list_to_existing_atom(Action),
             ControllerInstance:ActionAtom(RequestMethod, Tokens, AuthInfo);
         _ ->
         CMod = element(1, ControllerInstance),

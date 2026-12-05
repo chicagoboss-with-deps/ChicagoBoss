@@ -446,22 +446,30 @@ load_view_if_old(Application, ViewPath, Module, OutDir, TemplateAdapter, Transla
             end
     end.
 
+%% The view path holds the action name of the URL. Its module atom is made only for a view that exists: a compiled
+%% view module (production) or a template file (development); an unknown name never creates an atom.
 load_view_if_dev(Application, ViewPath, ViewModules, TranslatorPid) ->
-    Module          = view_module(Application, ViewPath),
+    ModuleName      = view_module_name(Application, ViewPath),
     TemplateAdapter = boss_files:template_adapter_for_extension(filename:extension(ViewPath)),
     case boss_env:is_developing_app(Application) of
         true ->
-            OutDir = boss_files_util:ebin_dir(),
-            case load_view_if_old(Application, ViewPath, Module, OutDir, TemplateAdapter, TranslatorPid) of
-                {ok, Module} ->
-                    {ok, Module, TemplateAdapter};
-                Other ->
-                    Other
+            case filelib:is_regular(ViewPath) of
+                true ->
+                    Module = list_to_atom(ModuleName),
+                    OutDir = boss_files_util:ebin_dir(),
+                    case load_view_if_old(Application, ViewPath, Module, OutDir, TemplateAdapter, TranslatorPid) of
+                        {ok, Module} ->
+                            {ok, Module, TemplateAdapter};
+                        Other ->
+                            Other
+                    end;
+                false ->
+                    {error, not_found}
             end;
         false ->
-            case lists:member(atom_to_list(Module), ViewModules) of
+            case lists:member(ModuleName, ViewModules) of
                 true ->
-                    {ok, Module, TemplateAdapter};
+                    {ok, list_to_existing_atom(ModuleName), TemplateAdapter};
                 _ ->
                     {error, not_found}
             end
@@ -497,10 +505,13 @@ module_older_than(CompileDate, [CompareDate|Rest]) ->
     (CompareDate > CompileDate) orelse module_older_than(CompileDate, Rest).
 
 view_module(Application, RelativePath) ->
+    list_to_atom(view_module_name(Application, RelativePath)).
+
+view_module_name(Application, RelativePath) ->
     Components   = tl(filename:split(RelativePath)),
     Lc           = string:to_lower(lists:concat([Application, "_", string:join(Components, "_")])),
     ModuleIOList = re:replace(Lc, "\\.", "_", [global]),
-    list_to_atom(binary_to_list(iolist_to_binary(ModuleIOList))).
+    binary_to_list(iolist_to_binary(ModuleIOList)).
 
 view_custom_tags_dir_module(Application) ->
     list_to_atom(lists:concat([Application, ?CUSTOM_TAGS_DIR_MODULE])).
