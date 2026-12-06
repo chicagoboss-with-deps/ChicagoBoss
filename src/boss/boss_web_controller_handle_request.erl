@@ -305,7 +305,20 @@ process_request(AppInfo, Req, Mode, Url, RouterAdapter) ->
     {Result, SessionID1} = process_dynamic_request(AppInfo, Req, Mode, Url, RouterAdapter),
     process_result_and_add_session(AppInfo, [{request, Req}, {session_id, SessionID1}], Result).
 
-process_dynamic_request(#boss_app_info{ router_pid = RouterPid } = AppInfo, Req, Mode, Url, RouterAdapter) ->
+%% A method simple_bridge does not know arrives as 'UNKNOWN' (simple_bridge_util:method_atom/1). No
+%% action answers it: it is refused here, before routing, so it reaches neither a filter nor an action
+%% (an action without a clause for it crashed, and the crash report carried the action's arguments).
+process_dynamic_request(AppInfo, Req, Mode, Url, RouterAdapter) ->
+    case Req:request_method() of
+        'UNKNOWN' -> {method_not_allowed(), undefined};
+        _         -> route_dynamic_request(AppInfo, Req, Mode, Url, RouterAdapter)
+    end.
+
+method_not_allowed() ->
+    {405, ["Method Not Allowed"], [{"Allow", "GET, HEAD, POST, PUT, DELETE, OPTIONS, PATCH"},
+                                   {"Content-Type", "text/plain"}]}.
+
+route_dynamic_request(#boss_app_info{ router_pid = RouterPid } = AppInfo, Req, Mode, Url, RouterAdapter) ->
     {Result, SessionID1} = case RouterAdapter:route(RouterPid, Url) of
                                {ok, {Application, Controller, Action, Tokens}} when Application =:= AppInfo#boss_app_info.application ->
                                    Location = {Controller, Action, Tokens},

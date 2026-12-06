@@ -318,10 +318,32 @@ call_controller_action(Adapter, AdapterInfo, RequestContext) ->
     try
         Adapter:action(AdapterInfo, RequestContext)
     catch
+        error:function_clause ->
+            Stacktrace = erlang:get_stacktrace(),
+            case no_clause_for_method(Stacktrace, RequestContext) of
+                true ->
+                    {405, ["Method Not Allowed"], [{"Content-Type", "text/plain"}]};
+                false ->
+                    _ = lager:error("Error in controller ~s",
+                                    [boss_log_util:format_stacktrace(error, function_clause, Stacktrace)]),
+                    {error, "Error in controller, see console.log for details\n"}
+            end;
         Class:Error ->
             _ = lager:error("Error in controller ~s", [boss_log_util:stacktrace(Class, Error)]),
             {error, "Error in controller, see console.log for details\n"}
     end.
+
+%% An action called with a method other than GET (HEAD is called as GET) or POST that has no clause for
+%% that method: the function_clause is raised by the action function itself (the top frame is the
+%% action, called with the method as its first argument), not by code it calls. It is answered 405
+%% without the crash report, which would carry the action's arguments (for many actions the caller's
+%% user record). GET and POST keep the 500 answer: there a missing clause is a fault of the action.
+no_clause_for_method([{_Module, Function, [Method | _] = Args, _Location} | _], RequestContext)
+  when Method =/= 'GET', Method =/= 'POST', length(Args) >= 3 ->
+    Method =:= proplists:get_value(method, RequestContext)
+        andalso atom_to_list(Function) =:= proplists:get_value(action, RequestContext);
+no_clause_for_method(_Stacktrace, _RequestContext) ->
+    false.
 
 make_action_session_id(Controller, AppInfo, Req, undefined, Adapter) ->
     case Adapter:wants_session(AppInfo#boss_app_info.application,

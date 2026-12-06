@@ -12,10 +12,7 @@
 
 -module(boss_log_util).
 -export([stacktrace/2]).
-
--ifdef(TEST).
--export([format_stacktrace/3]).
--endif.
+-export([format_stacktrace/3]).   % also for a caller that read the stacktrace itself (boss_web_controller)
 
 -spec stacktrace(atom(), any()) -> [char()].
 
