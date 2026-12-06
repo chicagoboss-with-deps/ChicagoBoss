@@ -335,12 +335,14 @@ call_controller_action(Adapter, AdapterInfo, RequestContext) ->
 
 %% An action called with a method other than GET (HEAD is called as GET) or POST that has no clause for
 %% that method: the function_clause is raised by the action function itself (the top frame is the
-%% action, called with the method as its first argument), not by code it calls. It is answered 405
-%% without the crash report, which would carry the action's arguments (for many actions the caller's
-%% user record). GET and POST keep the 500 answer: there a missing clause is a fault of the action.
-no_clause_for_method([{_Module, Function, [Method | _] = Args, _Location} | _], RequestContext)
+%% action of the controller module, called with the method as its first argument), not by code it
+%% calls. It is answered 405 without the crash report, which would carry the action's arguments (for
+%% many actions the caller's user record). GET and POST keep the 500 answer: there a missing clause is a
+%% fault of the action.
+no_clause_for_method([{Module, Function, [Method | _] = Args, _Location} | _], RequestContext)
   when Method =/= 'GET', Method =/= 'POST', length(Args) >= 3 ->
-    Method =:= proplists:get_value(method, RequestContext)
+    Module =:= proplists:get_value(controller_module, RequestContext)
+        andalso Method =:= proplists:get_value(method, RequestContext)
         andalso atom_to_list(Function) =:= proplists:get_value(action, RequestContext);
 no_clause_for_method(_Stacktrace, _RequestContext) ->
     false.

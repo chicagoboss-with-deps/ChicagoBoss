@@ -43,6 +43,12 @@ get_and_post_without_a_clause_stay_errors_test() ->
 a_function_clause_raised_inside_the_action_stays_an_error_test() ->
     ?assertMatch({error, _}, call('PUT', [])).
 
+%% the same function name and method in another module than the controller (an action that calls
+%% other_module:index('PATCH', ...), which has no clause): an error, not 405
+a_function_clause_of_another_module_stays_an_error_test() ->
+    Context = lists:keyreplace(controller_module, 1, context('PATCH', []), {controller_module, zz_other_controller}),
+    ?assertMatch({error, _}, boss_web_controller:call_controller_action(?MODULE, info, Context)).
+
 %% the "request" of a tuple call, and a router that must not be asked
 request_method({?MODULE, Method}) -> Method.
 route(_RouterPid, _Url) -> erlang:error(routed).
